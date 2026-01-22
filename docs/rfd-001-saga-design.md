@@ -24,7 +24,7 @@ Key challenges this engine addresses:
 - G2: Support SQLite and Postgres persistence backends
 - G3: Automatically compensate failed sagas
 - G4: Support idempotency keys for deduplication
-- G5: Enable recovery of incomplete sagas after process restart
+- G5: Persist enough state to enable recovery of incomplete sagas after process restart
 - G6: Integrate with tracing for observability
 
 ## Non-Goals
@@ -33,6 +33,7 @@ Key challenges this engine addresses:
 - NG2: Step timeout handling (future enhancement)
 - NG3: Parallel step execution (all steps are sequential)
 - NG4: Saga versioning / migration (future enhancement)
+- NG5: At-least-once delivery across processes without an external coordinator (future enhancement)
 
 ## Glossary
 
@@ -184,14 +185,18 @@ If compensation fails:
 ### Process Crash
 On restart:
 1. Query for sagas in non-terminal states
-2. For Running sagas: determine current step, resume execution
-3. For Compensating sagas: continue compensation
+2. Determine which sagas are eligible for recovery (and surface them to the caller)
+
+**Note:** This implementation can enumerate recoverable sagas, but *resuming execution* requires
+that the process also has access to the corresponding saga definition (step registry). In other
+words: persistence stores *state*, not *code*. A production embedding would provide a registry of
+`Saga` definitions keyed by saga name/version and use that to resume.
 
 ### Idempotency Handling
 When a request with an existing idempotency key arrives:
 1. If saga Succeeded: return cached output
-2. If saga in terminal failed state: return error
-3. If saga in progress: optionally wait or return "in progress" status
+2. If saga is terminal but not succeeded (e.g. compensated): return an error (caller decides whether to retry)
+3. If saga is in progress: return an error today (future: “in progress” response or wait/poll)
 
 ## Observability
 
@@ -210,6 +215,7 @@ When a request with an existing idempotency key arrives:
 - Input/output serialization uses serde_json
 - SQL queries use parameterized statements (sqlx)
 - No authentication/authorization at this layer (handled by caller)
+- Treat saga inputs/outputs as potentially sensitive; callers should avoid logging secrets.
 
 ## Alternatives Considered
 
@@ -230,20 +236,9 @@ Parallel compensation could be added as a future enhancement.
 2. Should we support conditional step execution (skip if condition)?
 3. How to handle saga definition versioning?
 
-## Milestones
+## Current Status (as implemented)
 
-### Week 1-2: Core Engine
-- [x] Step trait and StepDefinition
-- [x] Saga and SagaBuilder
-- [x] SqliteStore implementation
-- [x] SagaExecutor with basic execution
-
-### Week 3: Recovery & Testing
-- [ ] Process recovery implementation
-- [ ] Comprehensive test suite
-- [ ] Example: provision_resource saga
-
-### Week 4: Documentation & Polish
-- [ ] API documentation
-- [ ] Integration tests
-- [ ] Performance baseline
+- **Durability**: saga + step state persisted via `SqliteStore` (SQLite TEXT columns storing RFC3339 + JSON)
+- **Compensation**: reverse-order compensation for steps that completed successfully
+- **Idempotency**: idempotency key returns cached output for succeeded sagas; others return an error today
+- **Recovery**: can enumerate sagas in non-terminal states; full resume requires a saga registry in the embedding

@@ -19,7 +19,6 @@ This runbook provides guidance for debugging common issues in the control plane.
 |--------|-------------|-----------------|
 | `control_plane_api_calls_total` | Total API calls by endpoint | N/A (counter) |
 | `control_plane_instances_active` | Active instance count | > 1000 |
-| `saga_step_duration_seconds` | Saga step latency | p99 > 5s |
 
 ### Log Levels
 
@@ -43,7 +42,9 @@ RUST_LOG=control_plane=trace,saga_engine=trace,tower_http=debug cargo run
 
 1. **Check recent logs:**
    ```bash
-   grep -i "step failed" logs/control-plane.log | tail -20
+   # If running via cargo, logs go to stdout/stderr
+   # Example: filter recent output for failures
+   grep -i "step failed" -n /path/to/your/logs | tail -20
    ```
 
 2. **Find the saga ID:**
@@ -56,8 +57,10 @@ RUST_LOG=control_plane=trace,saga_engine=trace,tower_http=debug cargo run
 
 4. **Check which step failed:**
    ```sql
-   SELECT * FROM saga_steps 
-   WHERE saga_id = '<saga_id>' 
+   -- SQLite (default): open the DB then query
+   -- sqlite3 control-plane.db
+   SELECT * FROM saga_steps
+   WHERE saga_id = '<saga_id>'
    ORDER BY step_index;
    ```
 
@@ -131,10 +134,12 @@ Once root cause is identified:
 
 1. **Find stuck sagas:**
    ```sql
+   -- SQLite (default):
+   -- Note: timestamps are stored as RFC3339 text; sort/inspect accordingly.
    SELECT id, name, state, current_step, updated_at 
    FROM sagas 
    WHERE state = 'running' 
-   AND updated_at < NOW() - INTERVAL '5 minutes';
+   ORDER BY updated_at ASC;
    ```
 
 2. **Check step states:**

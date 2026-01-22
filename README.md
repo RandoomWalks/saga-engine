@@ -1,13 +1,18 @@
 # Saga Engine
 
-A typed saga/workflow execution engine in Rust with persistence, compensation, and recovery.
+A **typed saga/workflow execution engine** in Rust with **durable state**, **compensation**, and a minimal **control-plane slice** to demonstrate “real” usage.
+
+## What this repo is (and isn’t)
+
+- **This is**: an embeddable saga engine (`saga-engine`) plus a tiny REST API (`control-plane`) and tooling (`cpctl`, `loadgen`) that together form a complete, reproducible “I ship” story.
+- **This isn’t**: Temporal/Cadence, a distributed workflow cluster, or a full cloud control plane.
 
 ## Overview
 
-Saga Engine implements the [Saga pattern](https://microservices.io/patterns/data/saga.html) for managing distributed transactions. Each saga is a sequence of steps where each step has:
+Saga Engine implements the [Saga pattern](https://microservices.io/patterns/data/saga.html): a saga is a sequence of steps where each step has:
 
-- **Action**: The forward operation to perform
-- **Compensation**: The rollback operation if a later step fails
+- **Action**: forward operation
+- **Compensation**: rollback operation when a later step fails
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
@@ -58,11 +63,17 @@ saga-engine/
 ## Key Features
 
 - **Typed Steps**: Define saga steps with compile-time type safety
-- **Persistence**: SQLite or Postgres backends for durable state
-- **Recovery**: Automatically resume incomplete sagas on restart
-- **Idempotency**: Unique saga IDs prevent duplicate execution
-- **Compensation**: Automatic rollback on failure with compensation actions
-- **Observability**: Built-in tracing spans for each step
+- **Durability**: saga + step state persisted (SQLite implemented; Postgres is a stub)
+- **Compensation**: reverse-order rollback for completed steps
+- **Idempotency**: optional idempotency key returns cached output on success
+- **Observability**: structured tracing spans for saga + step execution
+
+## Guarantees and limitations (honest on purpose)
+
+- **Durable state**: saga/step state is written to the store before/after each step transition.
+- **Compensation is best-effort**: if compensation fails, the saga ends in a failed state and requires operator attention.
+- **Single process executor**: no distributed locking or multi-executor coordination.
+- **Recovery is partial**: the store can enumerate non-terminal sagas; resuming execution requires a saga definition registry in the embedding (see `docs/rfd-001-saga-design.md`).
 
 ## Quick Start
 
@@ -83,30 +94,24 @@ The API starts on `http://localhost:3000`.
 ### 3. Use the CLI
 
 ```bash
-# Build the CLI
-cargo build -p cpctl
-
 # Check health
-./target/debug/cpctl health
+cargo run -p cpctl -- health
 
 # Create an instance
-./target/debug/cpctl instance create --name my-instance
+cargo run -p cpctl -- instance create --name my-instance
 
 # List instances
-./target/debug/cpctl instance list
+cargo run -p cpctl -- instance list
 
 # Delete an instance (use the ID from list output)
-./target/debug/cpctl instance delete <id> -y
+cargo run -p cpctl -- instance delete <id> -y
 ```
 
 ### 4. Run Load Test
 
 ```bash
-# Build the load generator
-cargo build -p loadgen
-
 # Run a load test (requires control-plane to be running)
-./target/debug/loadgen --requests 100 --concurrency 10
+cargo run -p loadgen -- --requests 100 --concurrency 10
 ```
 
 ## API Endpoints
@@ -232,15 +237,7 @@ cargo fmt --all
 
 ## Performance
 
-Expected baseline metrics (on reference hardware):
-
-| Operation | p50 | p99 |
-|-----------|-----|-----|
-| Instance create | < 100ms | < 500ms |
-| Instance delete | < 50ms | < 200ms |
-| List instances | < 20ms | < 100ms |
-
-Run the load generator to establish your own baseline:
+This repo includes `loadgen` so you can establish a baseline and then write up an “Oxide-style” performance investigation.
 
 ```bash
 ./target/release/loadgen -r 100 -c 10 --workload create-delete

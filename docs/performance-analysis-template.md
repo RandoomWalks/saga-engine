@@ -3,6 +3,7 @@
 **Date:** YYYY-MM-DD  
 **Author:** [Name]  
 **Version:** 1.0
+**Code:** commit `[git sha]` / tag `[vX.Y.Z]`
 
 ## Executive Summary
 
@@ -48,11 +49,14 @@ Brief 2-3 sentence overview of the finding and outcome.
 - Hardware specifications
 - Network topology
 - Data volume
+- OS / kernel
+- Rust toolchain (`rustc -Vv`)
 
 ### Test Procedure
 1. Step-by-step reproduction
 2. Duration of test
 3. Number of samples
+4. Exact commands used (copy/paste-able)
 
 ## Baseline
 
@@ -123,6 +127,8 @@ fn optimized_function() {
 - Sample size
 - Confidence interval
 - Repeated measurements
+- Warmup behavior (JIT isn’t relevant for Rust, but caches/allocators are)
+- Variance sources (background load, CPU frequency scaling, GC in dependencies, etc.)
 
 ## Correctness & Safety
 
@@ -148,7 +154,7 @@ fn optimized_function() {
 ## Appendix
 
 ### Raw Data
-[Link to raw measurement data]
+[Link to raw measurement data] (e.g. `loadgen` stdout, Prometheus query exports)
 
 ### Full Profiles
 [Link to complete profile data]
