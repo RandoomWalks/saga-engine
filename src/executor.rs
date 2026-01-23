@@ -3,7 +3,7 @@
 use chrono::Utc;
 use std::collections::HashMap;
 use std::sync::Arc;
-use tracing::{info, error, instrument};
+use tracing::{error, info, instrument};
 use uuid::Uuid;
 
 use crate::error::{SagaError, SagaResult};
@@ -56,11 +56,7 @@ impl<S: SagaStore> SagaExecutor<S> {
 
     /// Run a saga with the given input.
     #[instrument(skip(self, saga, input), fields(saga_name = %saga.name()))]
-    pub async fn run<I, O>(
-        &self,
-        saga: &Saga<I, O>,
-        input: I,
-    ) -> SagaResult<O>
+    pub async fn run<I, O>(&self, saga: &Saga<I, O>, input: I) -> SagaResult<O>
     where
         I: serde::Serialize + for<'de> serde::Deserialize<'de> + Send + Sync + Clone + 'static,
         O: serde::Serialize + for<'de> serde::Deserialize<'de> + Send + Sync + 'static,
@@ -84,19 +80,19 @@ impl<S: SagaStore> SagaExecutor<S> {
         if let Some(ref key) = idempotency_key {
             if let Some(existing) = self.store.get_saga_by_idempotency_key(key).await? {
                 info!(saga_id = %existing.id, "Found existing saga with idempotency key");
-                
+
                 // If completed, return the output
                 if existing.state == SagaState::Succeeded {
                     if let Some(output) = existing.output {
                         return Ok(serde_json::from_value(output)?);
                     }
                 }
-                
+
                 // If failed/compensated, return error
                 if existing.state.is_terminal() {
                     return Err(SagaError::DuplicateSaga(key.clone()));
                 }
-                
+
                 // Otherwise, we could resume... for now, return error
                 return Err(SagaError::DuplicateSaga(key.clone()));
             }
@@ -156,7 +152,9 @@ impl<S: SagaStore> SagaExecutor<S> {
         O: serde::Serialize + for<'de> serde::Deserialize<'de> + Send + Sync + 'static,
     {
         // Update state to running
-        self.store.update_saga_state(saga_id, SagaState::Running, None).await?;
+        self.store
+            .update_saga_state(saga_id, SagaState::Running, None)
+            .await?;
 
         // Get current step states
         let steps = self.store.get_steps(saga_id).await?;
@@ -183,7 +181,9 @@ impl<S: SagaStore> SagaExecutor<S> {
             let step_index = i as i32;
 
             self.store.update_saga_step(saga_id, step_index).await?;
-            self.store.increment_step_attempt(saga_id, step_index).await?;
+            self.store
+                .increment_step_attempt(saga_id, step_index)
+                .await?;
 
             let ctx = StepContext {
                 saga_id,
@@ -197,39 +197,39 @@ impl<S: SagaStore> SagaExecutor<S> {
             info!(saga_id = %saga_id, step = %step_def.name, "Executing step");
 
             // Update step state to running
-            self.store.update_step_state(
-                saga_id,
-                step_index,
-                StepState::Running,
-                None,
-                None,
-            ).await?;
+            self.store
+                .update_step_state(saga_id, step_index, StepState::Running, None, None)
+                .await?;
 
             // Execute the step
             match step_def.execute(&ctx).await {
                 Ok(output) => {
                     info!(saga_id = %saga_id, step = %step_def.name, "Step completed");
-                    
-                    self.store.update_step_state(
-                        saga_id,
-                        step_index,
-                        StepState::Completed,
-                        Some(&output),
-                        None,
-                    ).await?;
-                    
+
+                    self.store
+                        .update_step_state(
+                            saga_id,
+                            step_index,
+                            StepState::Completed,
+                            Some(&output),
+                            None,
+                        )
+                        .await?;
+
                     previous_outputs.insert(step_def.name.clone(), output);
                 }
                 Err(e) => {
                     error!(saga_id = %saga_id, step = %step_def.name, error = %e, "Step failed");
-                    
-                    self.store.update_step_state(
-                        saga_id,
-                        step_index,
-                        StepState::Failed,
-                        None,
-                        Some(&e.to_string()),
-                    ).await?;
+
+                    self.store
+                        .update_step_state(
+                            saga_id,
+                            step_index,
+                            StepState::Failed,
+                            None,
+                            Some(&e.to_string()),
+                        )
+                        .await?;
 
                     // Start compensation
                     return self.compensate_saga(saga_id, saga, input, i).await;
@@ -238,7 +238,9 @@ impl<S: SagaStore> SagaExecutor<S> {
         }
 
         // All steps completed successfully
-        self.store.update_saga_state(saga_id, SagaState::Succeeded, None).await?;
+        self.store
+            .update_saga_state(saga_id, SagaState::Succeeded, None)
+            .await?;
         info!(saga_id = %saga_id, "Saga succeeded");
 
         // Get the final output (last step's output or construct from previous outputs)
@@ -264,7 +266,9 @@ impl<S: SagaStore> SagaExecutor<S> {
         I: serde::Serialize + for<'de> serde::Deserialize<'de> + Send + Sync + Clone + 'static,
         O: serde::Serialize + for<'de> serde::Deserialize<'de> + Send + Sync + 'static,
     {
-        self.store.update_saga_state(saga_id, SagaState::Compensating, None).await?;
+        self.store
+            .update_saga_state(saga_id, SagaState::Compensating, None)
+            .await?;
         info!(saga_id = %saga_id, failed_step = failed_step_index, "Starting compensation");
 
         let steps = self.store.get_steps(saga_id).await?;
@@ -280,7 +284,7 @@ impl<S: SagaStore> SagaExecutor<S> {
         // Compensate in reverse order, from the step before the failed one
         for i in (0..failed_step_index).rev() {
             let step_record = &steps[i];
-            
+
             // Only compensate completed steps
             if step_record.state != StepState::Completed {
                 continue;
@@ -300,42 +304,41 @@ impl<S: SagaStore> SagaExecutor<S> {
 
             info!(saga_id = %saga_id, step = %step_def.name, "Compensating step");
 
-            self.store.update_step_state(
-                saga_id,
-                step_index,
-                StepState::Compensating,
-                None,
-                None,
-            ).await?;
+            self.store
+                .update_step_state(saga_id, step_index, StepState::Compensating, None, None)
+                .await?;
 
             match step_def.compensate(&ctx).await {
                 Ok(()) => {
                     info!(saga_id = %saga_id, step = %step_def.name, "Step compensated");
-                    self.store.update_step_state(
-                        saga_id,
-                        step_index,
-                        StepState::Compensated,
-                        None,
-                        None,
-                    ).await?;
+                    self.store
+                        .update_step_state(saga_id, step_index, StepState::Compensated, None, None)
+                        .await?;
                 }
                 Err(e) => {
                     error!(saga_id = %saga_id, step = %step_def.name, error = %e, "Compensation failed");
-                    self.store.update_step_state(
-                        saga_id,
-                        step_index,
-                        StepState::CompensationFailed,
-                        None,
-                        Some(&e.to_string()),
-                    ).await?;
-                    
+                    self.store
+                        .update_step_state(
+                            saga_id,
+                            step_index,
+                            StepState::CompensationFailed,
+                            None,
+                            Some(&e.to_string()),
+                        )
+                        .await?;
+
                     // Mark saga as failed (compensation failed)
-                    self.store.update_saga_state(
-                        saga_id,
-                        SagaState::Failed,
-                        Some(&format!("Compensation failed at step {}: {}", step_def.name, e)),
-                    ).await?;
-                    
+                    self.store
+                        .update_saga_state(
+                            saga_id,
+                            SagaState::Failed,
+                            Some(&format!(
+                                "Compensation failed at step {}: {}",
+                                step_def.name, e
+                            )),
+                        )
+                        .await?;
+
                     return Err(SagaError::compensation_failed(
                         saga_id,
                         &step_def.name,
@@ -346,7 +349,9 @@ impl<S: SagaStore> SagaExecutor<S> {
         }
 
         // All compensations completed
-        self.store.update_saga_state(saga_id, SagaState::Compensated, None).await?;
+        self.store
+            .update_saga_state(saga_id, SagaState::Compensated, None)
+            .await?;
         info!(saga_id = %saga_id, "Saga compensated");
 
         Err(SagaError::step_failed(
@@ -392,7 +397,7 @@ mod tests {
     async fn test_executor_creation() {
         let store = SqliteStore::in_memory().await.unwrap();
         let executor = SagaExecutor::new(store).await.unwrap();
-        
+
         // Verify store was initialized
         let recoverable = executor.recover().await.unwrap();
         assert!(recoverable.is_empty());

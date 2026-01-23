@@ -14,7 +14,12 @@ use clap::{Parser, Subcommand};
 #[command(version)]
 struct Cli {
     /// Control plane API endpoint
-    #[arg(short, long, env = "CONTROL_PLANE_URL", default_value = "http://localhost:3000")]
+    #[arg(
+        short,
+        long,
+        env = "CONTROL_PLANE_URL",
+        default_value = "http://localhost:3000"
+    )]
     endpoint: String,
 
     /// Output format

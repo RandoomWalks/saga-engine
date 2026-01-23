@@ -107,6 +107,7 @@ impl LoadClient {
 
 #[derive(Debug, Deserialize)]
 pub struct HealthResponse {
+    #[allow(dead_code)]
     pub status: String,
     pub version: String,
 }
@@ -114,6 +115,7 @@ pub struct HealthResponse {
 #[derive(Debug, Deserialize)]
 pub struct ListInstancesResponse {
     pub instances: Vec<Instance>,
+    #[allow(dead_code)]
     pub total: usize,
 }
 
@@ -129,21 +131,28 @@ pub struct CreateInstanceRequest {
 #[derive(Debug, Deserialize)]
 pub struct CreateInstanceResponse {
     pub instance: Instance,
+    #[allow(dead_code)]
     pub operation_id: Uuid,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Instance {
     pub id: Uuid,
+    #[allow(dead_code)]
     pub name: String,
+    #[allow(dead_code)]
     pub state: String,
+    #[allow(dead_code)]
     pub vcpus: u32,
+    #[allow(dead_code)]
     pub memory_mb: u32,
+    #[allow(dead_code)]
     pub ip_address: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 pub struct ErrorResponse {
     pub error: String,
+    #[allow(dead_code)]
     pub code: String,
 }

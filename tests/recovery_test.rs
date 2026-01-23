@@ -2,8 +2,7 @@
 
 use async_trait::async_trait;
 use saga_engine::{
-    Saga, SagaExecutor, Step, StepContext, StepDefinition, StepError, StepResult,
-    SqliteStore,
+    Saga, SagaExecutor, SqliteStore, Step, StepContext, StepDefinition, StepError, StepResult,
 };
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -61,7 +60,9 @@ impl Step<ProvisionInput> for ReserveIpStep {
     type Output = ReserveIpOutput;
 
     async fn execute(&self, ctx: &StepContext<ProvisionInput>) -> StepResult<Self::Output> {
-        self.counters.reserve_ip_count.fetch_add(1, Ordering::SeqCst);
+        self.counters
+            .reserve_ip_count
+            .fetch_add(1, Ordering::SeqCst);
         Ok(ReserveIpOutput {
             ip: format!("10.0.0.{}", ctx.step_index + 1),
         })
@@ -126,15 +127,15 @@ impl Step<ProvisionInput> for ActivateStep {
 
     async fn execute(&self, ctx: &StepContext<ProvisionInput>) -> StepResult<Self::Output> {
         self.counters.activate_count.fetch_add(1, Ordering::SeqCst);
-        
+
         if self.should_fail {
             return Err(StepError::new("Activation failed"));
         }
-        
+
         // Get IP from previous step
         let ip: Option<ReserveIpOutput> = ctx.get_previous_output("reserve-ip");
         let ip_addr = ip.map(|o| o.ip).unwrap_or_else(|| "unknown".to_string());
-        
+
         Ok(ProvisionOutput {
             id: format!("instance-{}", ctx.input.name),
             ip: ip_addr,
@@ -196,8 +197,16 @@ async fn test_successful_saga() {
     assert_eq!(counters.activate_count.load(Ordering::SeqCst), 1);
 
     // No compensations should have run
-    assert_eq!(counters.reserve_ip_compensate_count.load(Ordering::SeqCst), 0);
-    assert_eq!(counters.create_record_compensate_count.load(Ordering::SeqCst), 0);
+    assert_eq!(
+        counters.reserve_ip_compensate_count.load(Ordering::SeqCst),
+        0
+    );
+    assert_eq!(
+        counters
+            .create_record_compensate_count
+            .load(Ordering::SeqCst),
+        0
+    );
     assert_eq!(counters.activate_compensate_count.load(Ordering::SeqCst), 0);
 }
 
@@ -225,8 +234,16 @@ async fn test_saga_with_compensation() {
     // Activate failed, so its compensation shouldn't run
     assert_eq!(counters.activate_compensate_count.load(Ordering::SeqCst), 0);
     // But reserve_ip and create_record should be compensated
-    assert_eq!(counters.reserve_ip_compensate_count.load(Ordering::SeqCst), 1);
-    assert_eq!(counters.create_record_compensate_count.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        counters.reserve_ip_compensate_count.load(Ordering::SeqCst),
+        1
+    );
+    assert_eq!(
+        counters
+            .create_record_compensate_count
+            .load(Ordering::SeqCst),
+        1
+    );
 }
 
 #[tokio::test]
@@ -243,10 +260,14 @@ async fn test_idempotency() {
 
     // First execution should succeed
     let result1 = executor
-        .run_with_options(&saga, input.clone(), Some("idempotency-key-123".to_string()))
+        .run_with_options(
+            &saga,
+            input.clone(),
+            Some("idempotency-key-123".to_string()),
+        )
         .await;
     assert!(result1.is_ok());
-    
+
     // Steps should have been executed once
     assert_eq!(counters.reserve_ip_count.load(Ordering::SeqCst), 1);
     assert_eq!(counters.create_record_count.load(Ordering::SeqCst), 1);
@@ -257,13 +278,13 @@ async fn test_idempotency() {
     let result2 = executor
         .run_with_options(&saga, input, Some("idempotency-key-123".to_string()))
         .await;
-    
+
     // Current implementation: returns cached output (success) since saga succeeded
     // Steps should NOT have been executed again
     assert_eq!(counters.reserve_ip_count.load(Ordering::SeqCst), 1);
     assert_eq!(counters.create_record_count.load(Ordering::SeqCst), 1);
     assert_eq!(counters.activate_count.load(Ordering::SeqCst), 1);
-    
+
     // Both should succeed (second returns cached result)
     assert!(result2.is_ok());
 }

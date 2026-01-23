@@ -23,7 +23,12 @@ use crate::stats::{LatencyStats, LatencyStatsSnapshot};
 #[command(version)]
 struct Cli {
     /// Control plane API endpoint
-    #[arg(short, long, env = "CONTROL_PLANE_URL", default_value = "http://localhost:3000")]
+    #[arg(
+        short,
+        long,
+        env = "CONTROL_PLANE_URL",
+        default_value = "http://localhost:3000"
+    )]
     endpoint: String,
 
     /// Number of requests to send
@@ -58,7 +63,7 @@ enum Workload {
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
-    
+
     println!("{}", "═".repeat(60).blue());
     println!("{}", "  Control Plane Load Generator".bold());
     println!("{}", "═".repeat(60).blue());
@@ -113,7 +118,7 @@ async fn run_load_test(cli: &Cli) -> Result<LatencyStatsSnapshot> {
 
         let handle = tokio::spawn(async move {
             let _permit = semaphore.acquire().await.unwrap();
-            
+
             let result = match workload {
                 Workload::CreateOnly => run_create(&client, i).await,
                 Workload::CreateDelete => run_create_delete(&client, i).await,
@@ -137,7 +142,7 @@ async fn run_load_test(cli: &Cli) -> Result<LatencyStatsSnapshot> {
             }
 
             let done = completed.fetch_add(1, Ordering::SeqCst) + 1;
-            if done % 10 == 0 {
+            if done.is_multiple_of(10) {
                 print!("\r  Progress: {}/{}", done, total_requests);
                 std::io::Write::flush(&mut std::io::stdout()).ok();
             }
@@ -148,7 +153,7 @@ async fn run_load_test(cli: &Cli) -> Result<LatencyStatsSnapshot> {
 
     join_all(handles).await;
     println!("\r  Progress: {}/{} ✓", total_requests, total_requests);
-    
+
     let total_duration = start_time.elapsed();
     stats.set_total_duration(total_duration);
 
@@ -213,14 +218,21 @@ fn print_results(stats: &LatencyStatsSnapshot) {
     };
 
     println!("  {} {}", "Total Requests:".dimmed(), total);
-    println!("  {} {} ({:.1}%)", "Successful:".dimmed(), 
-             stats.success_count.to_string().green(), success_rate);
-    println!("  {} {}", "Errors:".dimmed(), 
-             if stats.error_count > 0 { 
-                 stats.error_count.to_string().red() 
-             } else { 
-                 stats.error_count.to_string().green() 
-             });
+    println!(
+        "  {} {} ({:.1}%)",
+        "Successful:".dimmed(),
+        stats.success_count.to_string().green(),
+        success_rate
+    );
+    println!(
+        "  {} {}",
+        "Errors:".dimmed(),
+        if stats.error_count > 0 {
+            stats.error_count.to_string().red()
+        } else {
+            stats.error_count.to_string().green()
+        }
+    );
     println!();
 
     if stats.success_count > 0 {
@@ -241,7 +253,11 @@ fn print_results(stats: &LatencyStatsSnapshot) {
 
     println!("  {}", "Throughput:".bold());
     println!("    {} {:>8.2} req/sec", "RPS:".dimmed(), rps);
-    println!("    {} {:>8.2} sec", "Duration:".dimmed(), stats.total_duration_secs);
+    println!(
+        "    {} {:>8.2} sec",
+        "Duration:".dimmed(),
+        stats.total_duration_secs
+    );
     println!();
     println!("{}", "═".repeat(60).blue());
 }

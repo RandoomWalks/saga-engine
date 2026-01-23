@@ -7,12 +7,12 @@ use axum::{
     Json,
 };
 use serde::{Deserialize, Serialize};
-use tracing::{info, error};
+use tracing::{error, info};
 use uuid::Uuid;
 
 use crate::instance::{
-    build_delete_saga, build_provision_saga, CreateInstanceRequest, DeleteInstanceInput,
-    Instance, InstanceState, ProvisionInstanceInput,
+    build_delete_saga, build_provision_saga, CreateInstanceRequest, DeleteInstanceInput, Instance,
+    InstanceState, ProvisionInstanceInput,
 };
 use crate::metrics;
 use crate::state::AppState;
@@ -114,7 +114,7 @@ pub async fn create_instance(
 
     let instance_id = Uuid::new_v4();
     let saga = build_provision_saga(state.instances.clone());
-    
+
     let input = ProvisionInstanceInput {
         request: CreateInstanceRequest {
             name: body.name.clone(),

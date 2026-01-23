@@ -23,13 +23,22 @@ pub struct AppState {
 impl AppState {
     /// Create new application state.
     pub async fn new() -> Result<Self> {
-        let store = SqliteStore::new("control-plane.db").await?;
+        Self::new_with_db("control-plane.db").await
+    }
+
+    /// Create new application state with a specific database URL/path.
+    ///
+    /// This is useful for tests (e.g. `sqlite::memory:`) and for running multiple
+    /// instances locally without clobbering the same DB file.
+    pub async fn new_with_db(database_url: &str) -> Result<Self> {
+        let store = SqliteStore::new(database_url).await?;
         let store = Arc::new(store);
-        
-        // Initialize store tables
+
+        // Initialize store tables once.
         store.init().await?;
-        
-        let executor = SagaExecutor::new(SqliteStore::new("control-plane.db").await?).await?;
+
+        // Reuse the same underlying pool for executor/store.
+        let executor = SagaExecutor::new(store.as_ref().clone()).await?;
 
         Ok(Self {
             executor: Arc::new(executor),

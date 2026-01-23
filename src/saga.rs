@@ -139,10 +139,7 @@ where
 
     /// Get a step by name.
     pub fn get_step_by_name(&self, name: &str) -> Option<(usize, &StepDefinition<I>)> {
-        self.steps
-            .iter()
-            .enumerate()
-            .find(|(_, s)| s.name == name)
+        self.steps.iter().enumerate().find(|(_, s)| s.name == name)
     }
 }
 

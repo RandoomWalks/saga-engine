@@ -1,11 +1,11 @@
 //! Step trait and step execution context.
 
+use crate::saga::SagaId;
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::fmt::Debug;
 use std::sync::Arc;
-use crate::saga::SagaId;
 
 /// Result type for step operations.
 pub type StepResult<T> = Result<T, StepError>;
@@ -145,10 +145,7 @@ where
 
 impl<I: Clone> StepContext<I> {
     /// Get the output from a previous step.
-    pub fn get_previous_output<T: for<'de> Deserialize<'de>>(
-        &self,
-        step_name: &str,
-    ) -> Option<T> {
+    pub fn get_previous_output<T: for<'de> Deserialize<'de>>(&self, step_name: &str) -> Option<T> {
         self.previous_outputs
             .get(step_name)
             .and_then(|v| serde_json::from_value(v.clone()).ok())

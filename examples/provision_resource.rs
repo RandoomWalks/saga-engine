@@ -11,7 +11,7 @@
 
 use async_trait::async_trait;
 use saga_engine::{
-    Saga, SagaExecutor, Step, StepContext, StepDefinition, StepError, StepResult, SqliteStore,
+    Saga, SagaExecutor, SqliteStore, Step, StepContext, StepDefinition, StepError, StepResult,
 };
 use serde::{Deserialize, Serialize};
 use tracing::{info, Level};
@@ -166,7 +166,9 @@ impl Step<ProvisionInput> for LaunchWorkloadStep {
 
         if self.should_fail {
             info!(saga_id = %ctx.saga_id, "Simulating workload launch failure");
-            return Err(StepError::new("Failed to launch workload: insufficient resources"));
+            return Err(StepError::new(
+                "Failed to launch workload: insufficient resources",
+            ));
         }
 
         let workload_id = format!("wl-{}", uuid::Uuid::new_v4());
@@ -327,7 +329,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         let result2 = executor
             .run_with_options(&saga, input, Some("request-abc-123".to_string()))
             .await;
-        println!("Second request: {:?} (returns cached success result)", result2.is_ok());
+        println!(
+            "Second request: {:?} (returns cached success result)",
+            result2.is_ok()
+        );
     }
 
     println!("\n=== Example Complete ===");

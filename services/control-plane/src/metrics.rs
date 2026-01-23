@@ -1,7 +1,7 @@
 //! Prometheus metrics for observability.
 
 use anyhow::Result;
-use metrics::{counter, gauge, describe_counter, describe_gauge};
+use metrics::{counter, describe_counter, describe_gauge, gauge};
 use metrics_exporter_prometheus::{PrometheusBuilder, PrometheusHandle};
 use once_cell::sync::OnceCell;
 
@@ -9,16 +9,27 @@ static PROMETHEUS_HANDLE: OnceCell<PrometheusHandle> = OnceCell::new();
 
 /// Initialize the metrics system.
 pub fn init_metrics() -> Result<()> {
-    let handle = PrometheusBuilder::new()
-        .install_recorder()?;
-    
-    PROMETHEUS_HANDLE.set(handle).ok();
+    // Make this safe to call multiple times (e.g. tests + main).
+    if PROMETHEUS_HANDLE.get().is_some() {
+        return Ok(());
+    }
+
+    let handle = match PrometheusBuilder::new().install_recorder() {
+        Ok(h) => h,
+        Err(e) => {
+            // Another part of the process may have installed a recorder already.
+            // In that case, keep going; /metrics will just render an empty handle.
+            if e.to_string().to_lowercase().contains("already") {
+                return Ok(());
+            }
+            return Err(e.into());
+        }
+    };
+
+    let _ = PROMETHEUS_HANDLE.set(handle);
 
     // Describe metrics
-    describe_counter!(
-        "control_plane_api_calls_total",
-        "Total number of API calls"
-    );
+    describe_counter!("control_plane_api_calls_total", "Total number of API calls");
     describe_counter!(
         "control_plane_instances_created_total",
         "Total number of instances created"

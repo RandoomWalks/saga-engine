@@ -4,11 +4,11 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use saga_engine::{Saga, Step, StepContext, StepDefinition, StepError, StepResult};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 use tracing::info;
 use uuid::Uuid;
-use std::collections::HashMap;
 
 /// Instance state machine states.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -99,7 +99,7 @@ impl Step<ProvisionInstanceInput> for ReserveResourcesStep {
 
         // Simulate IP allocation
         let ip = format!("10.0.0.{}", (ctx.saga_id.as_u128() % 254) + 1);
-        
+
         // Create initial instance record
         let instance = Instance {
             id: ctx.input.instance_id,
@@ -111,8 +111,11 @@ impl Step<ProvisionInstanceInput> for ReserveResourcesStep {
             created_at: Utc::now(),
             updated_at: Utc::now(),
         };
-        
-        self.instances.write().await.insert(ctx.input.instance_id, instance);
+
+        self.instances
+            .write()
+            .await
+            .insert(ctx.input.instance_id, instance);
 
         info!(instance_id = %ctx.input.instance_id, ip = %ip, "Resources reserved");
 
@@ -121,10 +124,10 @@ impl Step<ProvisionInstanceInput> for ReserveResourcesStep {
 
     async fn compensate(&self, ctx: &StepContext<ProvisionInstanceInput>) -> StepResult<()> {
         info!(instance_id = %ctx.input.instance_id, "Releasing reserved resources");
-        
+
         // Remove the instance record
         self.instances.write().await.remove(&ctx.input.instance_id);
-        
+
         Ok(())
     }
 
@@ -191,9 +194,9 @@ impl Step<ProvisionInstanceInput> for ActivateInstanceStep {
         if let Some(instance) = instances.get_mut(&ctx.input.instance_id) {
             instance.state = InstanceState::Running;
             instance.updated_at = Utc::now();
-            
+
             info!(instance_id = %ctx.input.instance_id, "Instance activated");
-            
+
             Ok(ProvisionInstanceOutput {
                 instance: instance.clone(),
             })
@@ -204,13 +207,13 @@ impl Step<ProvisionInstanceInput> for ActivateInstanceStep {
 
     async fn compensate(&self, ctx: &StepContext<ProvisionInstanceInput>) -> StepResult<()> {
         info!(instance_id = %ctx.input.instance_id, "Deactivating instance");
-        
+
         let mut instances = self.instances.write().await;
         if let Some(instance) = instances.get_mut(&ctx.input.instance_id) {
             instance.state = InstanceState::Failed;
             instance.updated_at = Utc::now();
         }
-        
+
         Ok(())
     }
 
@@ -230,9 +233,7 @@ pub fn build_provision_saga(
         .step(StepDefinition::new(LaunchWorkloadStep {
             instances: instances.clone(),
         }))
-        .step(StepDefinition::new(ActivateInstanceStep {
-            instances,
-        }))
+        .step(StepDefinition::new(ActivateInstanceStep { instances }))
         .build()
 }
 
@@ -283,13 +284,13 @@ impl Step<DeleteInstanceInput> for StopWorkloadStep {
 
     async fn compensate(&self, ctx: &StepContext<DeleteInstanceInput>) -> StepResult<()> {
         info!(instance_id = %ctx.input.instance_id, "Restarting workload (compensate)");
-        
+
         let mut instances = self.instances.write().await;
         if let Some(instance) = instances.get_mut(&ctx.input.instance_id) {
             instance.state = InstanceState::Running;
             instance.updated_at = Utc::now();
         }
-        
+
         Ok(())
     }
 
@@ -340,8 +341,6 @@ pub fn build_delete_saga(
         .step(StepDefinition::new(StopWorkloadStep {
             instances: instances.clone(),
         }))
-        .step(StepDefinition::new(ReleaseResourcesStep {
-            instances,
-        }))
+        .step(StepDefinition::new(ReleaseResourcesStep { instances }))
         .build()
 }

@@ -55,7 +55,10 @@ impl ApiClient {
     }
 
     /// Create a new instance.
-    pub async fn create_instance(&self, request: &CreateInstanceRequest) -> Result<CreateInstanceResponse> {
+    pub async fn create_instance(
+        &self,
+        request: &CreateInstanceRequest,
+    ) -> Result<CreateInstanceResponse> {
         let url = format!("{}/v1/instances", self.base_url);
         let response = self
             .client
